@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Fitness Trainer - Live Camera</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            min-height: 100vh;
+            color: #fff;
+            overflow-x: hidden;
+        }
+
+        .bg-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.05);
+            animation: float 20s infinite linear;
+        }
+
+        @keyframes float {
+            0% { transform: translateY(100vh) rotate(0deg); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateY(-100vh) rotate(720deg); opacity: 0; }
+        }
+
+        .container {
+            position: relative;
+            z-index: 1;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        header {
+            text-align: center;
+            padding: 2rem 0;
+            animation: fadeInDown 0.8s ease-out;
+        }
+
+        h1 {
+            font-size: 3rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #00f260 0%, #0575e6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 1.1rem;
+            font-weight: 300;
+        }
+
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+
+        @media (max-width: 968px) {
+            .main-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .controls-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .video-container {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            overflow: hidden;
+            position: relative;
+            aspect-ratio: 4/3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .video-feed {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            background: #000;
+        }
+
+        .video-overlay {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(10px);
+            padding: 0.75rem 1.25rem;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .live-indicator {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: #ff4444;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(255, 68, 68, 0.7); }
+            50% { opacity: 0.7; box-shadow: 0 0 0 8px rgba(255, 68, 68, 0); }
+        }
+
+        .exercise-card {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 20px;
+            padding: 1.5rem;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .exercise-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--accent-color), var(--accent-secondary));
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .exercise-card:hover {
+            transform: translateY(-4px);
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .exercise-card.active {
+            border-color: var(--accent-color);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .exercise-card.active::before {
+            opacity: 1;
+        }
+
+        .pushup-card { --accent-color: #00f260; --accent-secondary: #0575e6; }
+        .squat-card { --accent-color: #f093fb; --accent-secondary: #f5576c; }
+        .bicep-card { --accent-color: #4facfe; --accent-secondary: #00f2fe; }
+
+        .card-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, var(--accent-color), var(--accent-secondary));
+        }
+
+        .card-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 0.25rem;
+        }
+
+        .card-status {
+            font-size: 0.85rem;
+            color: rgba(255, 255, 255, 0.5);
+            margin-bottom: 1rem;
+        }
+
+        .launch-btn {
+            width: 100%;
+            padding: 0.875rem;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--accent-color), var(--accent-secondary));
+            color: white;
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+
+        .launch-btn:hover {
+            transform: scale(1.02);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        .launch-btn:active {
+            transform: scale(0.98);
+        }
+
+        .launch-btn.running {
+            background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+        }
+
+        .stop-btn {
+            width: 100%;
+            padding: 0.875rem;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            color: white;
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 0.5rem;
+        }
+
+        .stop-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .stats-panel {
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 1.5rem;
+            margin-top: 1.5rem;
+        }
+
+        .stats-title {
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: rgba(255, 255, 255, 0.5);
+            margin-bottom: 1rem;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .stat-row:last-child {
+            border-bottom: none;
+        }
+
+        .stat-label {
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 0.9rem;
+        }
+
+        .stat-value {
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+
+        .stat-value.count {
+            color: #00f260;
+        }
+
+        .stat-value.stage-up {
+            color: #4facfe;
+        }
+
+        .stat-value.stage-down {
+            color: #f093fb;
+        }
+
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: none;
+        }
+
+        .launch-btn.running .spinner {
+            display: inline-block;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .camera-error {
+            text-align: center;
+            color: rgba(255, 255, 255, 0.5);
+            padding: 2rem;
+        }
+
+        .camera-error-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+
+        .debug-info {
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 12px;
+            padding: 1rem;
+            margin-top: 1rem;
+            font-family: monospace;
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.6);
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-animation" id="particles"></div>
+
+    <div class="container">
+        <header>
+            <h1>AI Fitness Trainer</h1>
+            <p class="subtitle">Real-time Exercise Counter with MediaPipe</p>
+        </header>
+
+        <div class="main-layout">
+            <div class="controls-panel">
+                <div class="exercise-card pushup-card" id="card-pushup">
+                    <div class="card-icon">💪</div>
+                    <div class="card-title">Push-ups</div>
+                    <div class="card-status">Upper Body • Elbow Angle</div>
+                    <button class="launch-btn" id="btn-pushup" onclick="startExercise('pushup')">
+                        <div class="spinner"></div>
+                        <span class="btn-text">Start Counter</span>
+                    </button>
+                </div>
+
+                <div class="exercise-card squat-card" id="card-squat">
+                    <div class="card-icon">🦵</div>
+                    <div class="card-title">Squats</div>
+                    <div class="card-status">Lower Body • Knee Angle</div>
+                    <button class="launch-btn" id="btn-squat" onclick="startExercise('squat')">
+                        <div class="spinner"></div>
+                        <span class="btn-text">Start Counter</span>
+                    </button>
+                </div>
+
+                <div class="exercise-card bicep-card" id="card-bicep">
+                    <div class="card-icon">🏋️</div>
+                    <div class="card-title">Bicep Curls</div>
+                    <div class="card-status">Arms • Curl Range</div>
+                    <button class="launch-btn" id="btn-bicep" onclick="startExercise('bicep')">
+                        <div class="spinner"></div>
+                        <span class="btn-text">Start Counter</span>
+                    </button>
+                </div>
+
+                <button class="stop-btn" onclick="stopExercise()" style="display: none;" id="stop-btn">
+                    ⏹ Stop Exercise
+                </button>
+
+                <div class="stats-panel" id="stats-panel" style="display: none;">
+                    <div class="stats-title">Live Stats</div>
+                    <div class="stat-row">
+                        <span class="stat-label">Exercise</span>
+                        <span class="stat-value" id="stat-exercise">-</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Reps</span>
+                        <span class="stat-value count" id="stat-count">0</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">Stage</span>
+                        <span class="stat-value" id="stat-stage">-</span>
+                    </div>
+                </div>
+
+                <div class="debug-info" id="debug-info">
+                    Server Status: <span id="server-status">Checking...</span><br>
+                    Video Feed: <span id="video-status">Not connected</span>
+                </div>
+            </div>
+
+            <div class="video-container">
+                <!-- CRITICAL: This src must be served by Flask, not opened directly -->
+                <img src="/video_feed" class="video-feed" id="video-feed" alt="Live Camera Feed">
+
+                <div class="video-overlay">
+                    <div class="live-indicator">
+                        <div class="live-dot"></div>
+                        <span>LIVE</span>
+                    </div>
+                </div>
+
+                <div class="camera-error" id="camera-error" style="display: none; position: absolute;">
+                    <div class="camera-error-icon">📷</div>
+                    <div>Camera feed unavailable</div>
+                    <div style="font-size: 0.8rem; margin-top: 0.5rem;">Check server connection</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Create floating particles
+        function createParticles() {
+            const container = document.getElementById('particles');
+            for (let i = 0; i < 15; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'particle';
+                particle.style.width = Math.random() * 10 + 5 + 'px';
+                particle.style.height = particle.style.width;
+                particle.style.left = Math.random() * 100 + '%';
+                particle.style.animationDuration = Math.random() * 20 + 15 + 's';
+                particle.style.animationDelay = Math.random() * 10 + 's';
+                container.appendChild(particle);
+            }
+        }
+        createParticles();
+
+        let currentExercise = null;
+        let statusInterval = null;
+
+        // Check server connection on load
+        async function checkServer() {
+            try {
+                const response = await fetch('/status');
+                const data = await response.json();
+                document.getElementById('server-status').textContent = 'Connected ✓';
+                document.getElementById('server-status').style.color = '#00f260';
+                document.getElementById('video-status').textContent = 'Active';
+                document.getElementById('video-status').style.color = '#00f260';
+            } catch (e) {
+                document.getElementById('server-status').textContent = 'Not connected ✗';
+                document.getElementById('server-status').style.color = '#ff6b6b';
+                document.getElementById('video-status').textContent = 'Error - Run python app.py';
+                document.getElementById('video-status').style.color = '#ff6b6b';
+                document.getElementById('camera-error').style.display = 'block';
+            }
+        }
+
+        async function startExercise(type) {
+            // Reset UI
+            document.querySelectorAll('.exercise-card').forEach(card => card.classList.remove('active'));
+            document.querySelectorAll('.launch-btn').forEach(btn => {
+                btn.classList.remove('running');
+                btn.querySelector('.btn-text').textContent = 'Start Counter';
+            });
+
+            // Update UI for selected
+            document.getElementById(`card-${type}`).classList.add('active');
+            const btn = document.getElementById(`btn-${type}`);
+            btn.classList.add('running');
+            btn.querySelector('.btn-text').textContent = 'Running...';
+
+            document.getElementById('stop-btn').style.display = 'block';
+            document.getElementById('stats-panel').style.display = 'block';
+
+            // Start backend
+            try {
+                const response = await fetch(`/start/${type}`, { method: 'POST' });
+                const data = await response.json();
+
+                if (data.status === 'success') {
+                    currentExercise = type;
+                    startStatusPolling();
+                }
+            } catch (error) {
+                console.error('Error starting exercise:', error);
+                alert('Failed to connect to server. Make sure you ran: python app.py');
+            }
+        }
+
+        async function stopExercise() {
+            try {
+                await fetch('/stop', { method: 'POST' });
+            } catch (e) {
+                console.error(e);
+            }
+
+            // Reset UI
+            document.querySelectorAll('.exercise-card').forEach(card => card.classList.remove('active'));
+            document.querySelectorAll('.launch-btn').forEach(btn => {
+                btn.classList.remove('running');
+                btn.querySelector('.btn-text').textContent = 'Start Counter';
+            });
+            document.getElementById('stop-btn').style.display = 'none';
+            document.getElementById('stats-panel').style.display = 'none';
+
+            if (statusInterval) {
+                clearInterval(statusInterval);
+                statusInterval = null;
+            }
+            currentExercise = null;
+        }
+
+        function startStatusPolling() {
+            if (statusInterval) clearInterval(statusInterval);
+
+            statusInterval = setInterval(async () => {
+                try {
+                    const response = await fetch('/status');
+                    const data = await response.json();
+
+                    if (data.active) {
+                        document.getElementById('stat-exercise').textContent =
+                            data.exercise.charAt(0).toUpperCase() + data.exercise.slice(1);
+                        document.getElementById('stat-count').textContent = data.count;
+
+                        const stageEl = document.getElementById('stat-stage');
+                        stageEl.textContent = data.stage ? data.stage.toUpperCase() : '-';
+                        stageEl.className = 'stat-value ' + (data.stage === 'up' ? 'stage-up' : 'stage-down');
+                    }
+                } catch (e) {
+                    console.error('Status poll error:', e);
+                }
+            }, 500);
+        }
+
+        // Handle video feed errors
+        document.getElementById('video-feed').onerror = function() {
+            document.getElementById('camera-error').style.display = 'block';
+            document.getElementById('video-status').textContent = 'Stream error';
+            document.getElementById('video-status').style.color = '#ff6b6b';
+        };
+
+        document.getElementById('video-feed').onload = function() {
+            document.getElementById('camera-error').style.display = 'none';
+            document.getElementById('video-status').textContent = 'Streaming';
+            document.getElementById('video-status').style.color = '#00f260';
+        };
+
+        // Check server on load
+        checkServer();
+    </script>
+</body>
+</html>
